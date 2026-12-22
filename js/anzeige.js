@@ -96,7 +96,7 @@ export class Anzeige {
     const s = this.sim; if (this.funkRest > 0 && (this.funkRest -= dt) <= 0) $('funk').style.opacity = 0;
     if ((this.listeUhr -= dt) > 0) return; this.listeUhr = 0.2;
     const setze = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, feinde = s.spuren.filter(t => !t.freund), n = s.abfang.length;
-    setze('welle', s.welle ? `Wave ${s.welle}` : 'Standby'); setze('satz', feinde.length ? `${feinde.length} target${feinde.length === 1 ? '' : 's'} on radar, ${n || 'no'} interceptor${n === 1 ? '' : 's'} in flight` : 'The sky is quiet');
+    setze('welle', s.welle ? `Wave ${s.welle}` : 'Airzero'); setze('satz', feinde.length ? `${feinde.length} target${feinde.length === 1 ? '' : 's'} on radar, ${n || 'no'} interceptor${n === 1 ? '' : 's'} in flight` : 'The sky is quiet');
     setze('stadt', Math.round(s.stadt.leben) + '%'); $('stadt').classList.toggle('knapp', s.stadt.leben < 40); setze('rohre', String(s.geladen())); $('rohre').classList.toggle('knapp', s.geladen() < 6); setze('abschuesse', String(s.zahlen.abgeschossen));
     if (this.gewaehlt && !s.spuren.some(t => t.id === this.gewaehlt)) this.gewaehlt = null;
     const platz = Math.max(2, Math.floor((innerHeight - 122 - 230) / 50)), oben = s.spuren.filter(t => t.fest).sort((a, b) => (b.id === this.gewaehlt) - (a.id === this.gewaehlt) || b.rang - a.rang).slice(0, Math.min(7, platz)), da = new Set();
