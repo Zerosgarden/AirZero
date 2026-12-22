@@ -11,9 +11,9 @@ const stand = { tempo: 1, zeitlupe: false, kino: true, halt: false, regie: null,
 function regie(dt, liste) {
   const r = stand.regie; stand.letztesKino += dt;
   if (r) {
-    r.zeit += dt; const a = sim.abfang.find(q => q.id === r.id); if (a?.wende) r.wende = true; r.eile = a?.phase === 'wende' || (a?.wende && a.restzeit > 1.6);
+    r.zeit += dt; const a = sim.abfang.find(q => q.id === r.id); if (a?.wende) r.wende = true; r.eile = a?.phase === 'wende' || a?.restzeit > (a?.wende ? 1.6 : 2.1);
     if (!r.fertig && (!a || liste.some(e => e.id === r.id && ['treffer', 'verfehlt', 'selbstzerstoerung'].includes(e.typ)))) { r.fertig = true; r.nach = 1.9; const e = liste.find(q => q.id === r.id && q.pos && q.typ !== 'vorbei'); if (e?.pos) ansicht.kam.explosion = ansicht.kamera.position.clone().set(e.pos.x * 0.01, e.pos.y * 0.01, e.pos.z * 0.01); }
-    if (r.fertig ? (r.nach -= dt) <= 0 : r.zeit > (r.wende ? 26 : 9)) { stand.regie = null; stand.letztesKino = 0; document.body.classList.remove('kino'); ansicht.frei(); }
+    if (r.fertig ? (r.nach -= dt) <= 0 : r.zeit > (r.wende ? 26 : 15)) { stand.regie = null; stand.letztesKino = 0; document.body.classList.remove('kino'); ansicht.frei(); }
     return;
   }
   if (!stand.kino || stand.letztesKino < 16 || ansicht.kam.ruhe < 5 || ansicht.kam.art !== 'frei' || sim.vorbei || !$('wissen').hidden) return;
