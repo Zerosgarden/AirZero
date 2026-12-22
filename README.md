@@ -1,6 +1,6 @@
-# Airzero
+# AirZero
 
-Airzero is a 3D air defense game that runs in your browser. The radar finds jets, cruise missiles, ballistic missiles and drones, tracks them, decides which one is the biggest threat and launches interceptors. If an interceptor misses, it turns around and tries again when it still has enough speed.
+AirZero is a 3D air defense game that runs in your browser. The radar finds jets, cruise missiles, ballistic missiles and drones, tracks them, decides which one is the biggest threat and launches interceptors. If an interceptor misses, it turns around and tries again when it still has enough speed.
 
 It is only a game: all ranges, speeds and hit chances are made up, and nothing here controls real hardware.
 
@@ -12,7 +12,7 @@ You need Python 3 and a browser.
 python3 server.py
 ```
 
-Then open http://127.0.0.1:8860/. On a Mac you can also double-click `Start Airzero.command`.
+Then open http://127.0.0.1:8860/. On a Mac you can also double-click `Start AirZero.command`.
 
 ## Controls
 
