@@ -8,16 +8,16 @@ export const RADAR_WEITE = 30000;
 const UMLAUF = 2.4;                 // Sekunden pro Antennendrehung
 
 export const ARTEN = {
-  jet:     { name: 'Kampfjet',          tempo: 270, echo: 1.0,  schaden: 0,  wende: 65 },
-  marsch:  { name: 'Marschflugkörper',  tempo: 245, echo: 0.62, schaden: 13, wende: 40 },
-  ballist: { name: 'Ballistische Rakete', tempo: 0, echo: 0.75, schaden: 24, wende: 0 },
-  drohne:  { name: 'Drohne',            tempo: 105, echo: 0.42, schaden: 5,  wende: 15 },
-  bombe:   { name: 'Gleitbombe',        tempo: 215, echo: 0.55, schaden: 11, wende: 12 },
-  zivil:   { name: 'Passagierflugzeug', tempo: 235, echo: 1.4,  schaden: 0,  wende: 5 },
+  jet:     { name: 'Fighter jet',          tempo: 270, echo: 1.0,  schaden: 0,  wende: 65 },
+  marsch:  { name: 'Cruise missile',  tempo: 245, echo: 0.62, schaden: 13, wende: 40 },
+  ballist: { name: 'Ballistic missile', tempo: 0, echo: 0.75, schaden: 24, wende: 0 },
+  drohne:  { name: 'Drone',            tempo: 105, echo: 0.42, schaden: 5,  wende: 15 },
+  bombe:   { name: 'Glide bomb',        tempo: 215, echo: 0.55, schaden: 11, wende: 12 },
+  zivil:   { name: 'Airliner', tempo: 235, echo: 1.4,  schaden: 0,  wende: 5 },
 };
 
 // Erfundene Flugleistung der Abfangrakete
-const AR = { schub: 6, beschl: 215, kippen: 0.9, bremse: 6.4e-5, zuender: 17, quer: 290, leben: 46, minTempo: 330 };
+const AR = { schub: 6, beschl: 215, kippen: 0.9, bremse: 6.4e-5, zuender: 17, quer: 350, leben: 46, minTempo: 330, zweitDauer: 2.6, zweitBeschl: 175, wendeTempo: 235, wendeLeben: 72 };
 
 const v = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const plus = (a, b, s = 1) => v(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s);
@@ -63,7 +63,7 @@ export class Simulation {
     this.ziele = []; this.spuren = []; this.abfang = []; this.koeder = [];
     this.plan = []; this.ereignisse = [];
     this.stadt = { leben: 100 };
-    this.zahlen = { abgeschossen: 0, gestartet: 0, treffer: 0, einschlaege: 0 };
+    this.zahlen = { abgeschossen: 0, gestartet: 0, treffer: 0, einschlaege: 0, wenden: 0, zweiterAnlauf: 0 };
     const y = hoehe(STELLUNG.x, STELLUNG.z);
     this.radar = { pos: v(STELLUNG.x, y + 32, STELLUNG.z), winkel: 0, weite: RADAR_WEITE };
     this.werfer = [[-430, -330], [40, -480], [500, -300]].map(([dx, dz], i) => {
@@ -273,7 +273,9 @@ export class Simulation {
     this._denken = 0.2;
     for (const s of this.spuren) {
       this._bewerte(s);
-      const n = this.abfang.filter(a => a.zielId === s.zielId && !a.getaeuscht).length;
+      // Eine umkehrende Rakete zählt nur, solange noch Zeit ist; wird es knapp, startet eine neue
+      const n = this.abfang.filter(a => a.zielId === s.zielId && !a.getaeuscht && !(a.wende && s.einschlagIn < 35)).length;
+      s.kehrtUm = this.abfang.some(a => a.zielId === s.zielId && a.phase === 'wende');
       s.beschossen = n; if (s.fest) s.stufe = s.freund ? 'zivil' : n ? 'beschossen' : 'verfolgt';
     }
     if (!this.automatik) return;
@@ -300,64 +302,89 @@ export class Simulation {
     if (!best) return false;
     best.w.rohre[best.rohr] = 15; best.w.sperre = 0.7;
     const id = this._id++, pos = plus(best.w.pos, v((best.rohr % 4 - 1.5) * 9, 0, (best.rohr >> 2) * 12 - 6));
-    this.abfang.push({ id, zielId: s.zielId, spurId: s.id, pos, vel: v(0, 32, 0), alter: 0, phase: 'start', brennt: true, treffpunkt: best.t.pos, restzeit: best.t.in, naechste: Infinity, getaeuscht: 0, fehler: v(this.gauss(), this.gauss(), this.gauss()) });
+    this.abfang.push({ id, zielId: s.zielId, spurId: s.id, pos, vel: v(0, 32, 0), alter: 0, phase: 'start', brennt: true, treffpunkt: best.t.pos, restzeit: best.t.in, naechste: Infinity, wende: false, wenden: 0, zweit: AR.zweitDauer, getaeuscht: 0, fehler: v(this.gauss(), this.gauss(), this.gauss()) });
     s.beschossen++; s.stufe = 'beschossen'; this.zahlen.gestartet++;
     this.melde('start', { id, pos: { ...pos }, werfer: best.w.id, klasse: s.klasse });
     return true;
   }
 
   // ---------- Abfangraketen ----------
+  // Eine Zeitscheibe Flug: zum Treffpunkt lenken, dann Schub, Luftwiderstand und Kurvenverlust.
+  // Wird auch für die Vorausschau benutzt, deshalb gilt für beide dieselbe Physik.
+  _lenke(a, basis, dt, nah) {
+    const tempo = Math.max(1, laenge(a.vel)), dichte = luft(a.pos.y), brennt = a.alter < AR.schub;
+    const rest = this._treffzeit(a, basis, tempo), p = this.vorhersage(basis, rest), boden = Math.max(0, hoehe(p.x, p.z));
+    if (p.y < boden + 40) p.y = boden + 60;
+    a.treffpunkt = p; a.restzeit = rest;
+    const wunsch = plus(minus(p, a.pos), a.fehler, nah ? 7.5 : 0), eben = Math.hypot(wunsch.x, wunsch.z);
+    if (!nah && !a.wende && eben > 5000) wunsch.y += eben * 0.16;     // hoch steigen, dünne Luft bremst weniger
+    if (a.wende) { const h = a.pos.y - Math.max(0, hoehe(a.pos.x, a.pos.z)); if (h < 260) wunsch.y += eben * (260 - h) / 500; }   // in der Kurve nicht in den Boden
+    const griff = AR.quer * klemme((tempo / 720) ** 2, 0.3, 1) * klemme(dichte * 1.7, 0.45, 1);
+    const alt = einheit(a.vel); a.vel = drehe(a.vel, wunsch, (a.alter < 2.6 ? 1.5 : griff / tempo) * dt);
+    const r = einheit(a.vel), dreh = Math.acos(klemme(punkt(alt, r), -1, 1)) / dt;
+    // Zweite Zündung: ein kleiner Treibstoffrest, einmalig, erst wenn die Nase wieder zum Ziel zeigt
+    let schub = brennt ? AR.beschl : 0; if (a.wende && !brennt && a.zweit > 0 && punkt(r, einheit(wunsch)) > 0.5) { a.zweit -= dt; schub = AR.zweitBeschl; }
+    a.brennt = schub > 0;
+    const kurve = a.alter < 2.6 ? 0 : dreh * tempo * 0.11;            // enge Kurven kosten Tempo
+    const dv = schub - AR.bremse * dichte * tempo * tempo * (brennt ? 0.3 : 1) - G * r.y - kurve;
+    a.vel = plus(a.vel, r, dv * dt);
+  }
+
+  // Kann diese Rakete ein Ziel mit ihrem Restschwung noch erreichen? Fliegt es in Gedanken einmal durch.
+  schafftEs(a, ziel) {
+    const b = { pos: { ...a.pos }, vel: { ...a.vel }, alter: a.alter, wende: 1, zweit: a.zweit, fehler: v() }, z = { pos: { ...ziel.pos }, vel: { ...ziel.vel }, klasse: ziel.klasse || ziel.art }, dt = 0.12;
+    for (let t = 0; t < 36; t += dt) {
+      this._lenke(b, z, dt, false); const vorher = minus(b.pos, z.pos); b.alter += dt; b.pos = plus(b.pos, b.vel, dt); z.pos = this.vorhersage(z, dt); if (z.klasse === 'ballist') z.vel.y -= G * dt;
+      const rv = minus(b.vel, z.vel), tn = klemme(-punkt(vorher, rv) / (punkt(rv, rv) || 1), 0, dt);
+      if (t > 0.6 && laenge(plus(vorher, rv, tn)) < 45) return t;
+      if (laenge(b.vel) < AR.wendeTempo + 25 || b.alter > AR.wendeLeben || b.pos.y < Math.max(0, hoehe(b.pos.x, b.pos.z)) + 8 || z.pos.y < Math.max(0, hoehe(z.pos.x, z.pos.z))) return 0;
+    }
+    return 0;
+  }
+
+  // Vorbeigeflogen: umdrehen, wenn es physikalisch reicht, sonst Selbstzerstörung
+  _vorbei(a, t, koeder) {
+    a.getaeuscht = 0; const sek = t && a.wenden < 3 ? this.schafftEs(a, t) : 0;
+    if (sek) { a.wende = true; a.wenden++; a.phase = 'wende'; a.naechste = Infinity; a.fehler = v(this.gauss(), this.gauss(), this.gauss()); this.zahlen.wenden++; this.melde('vorbei', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, koeder, sek }); return; }
+    a.aus = 'verfehlt'; this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, koeder, tempo: laenge(a.vel) });
+  }
+
   _abfangSchritt(a, dt) {
     a.alter += dt;
-    const t = this.ziele.find(q => q.id === a.zielId && q.lebt);
-    const spur = this.spurVon(a.zielId);
-    if (!t && !a.getaeuscht) {                             // Ziel schon weg: neues suchen oder selbst zerstören
-      const neu = this.spuren.filter(s => s.fest && !s.freund && s.rang > 0 && !this.abfang.some(q => q !== a && q.zielId === s.zielId) && abstand(s.pos, a.pos) < 9000).sort((x, y) => y.rang - x.rang)[0];
-      if (neu && a.alter < 22) { a.zielId = neu.zielId; a.spurId = neu.id; a.naechste = Infinity; }
+    const t = this.ziele.find(q => q.id === a.zielId && q.lebt), spur = this.spurVon(a.zielId);
+    if (!t && !a.getaeuscht) {                             // Ziel schon weg: ein anderes übernehmen, wenn der Schwung reicht
+      const frei = this.spuren.filter(s => s.fest && !s.freund && s.rang > 0 && !this.abfang.some(q => q !== a && q.zielId === s.zielId)).sort((x, y) => y.rang - x.rang).slice(0, 4);
+      const neu = a.alter > 2 && frei.find(s => this.schafftEs(a, s));
+      if (neu) { a.zielId = neu.zielId; a.spurId = neu.id; a.naechste = Infinity; a.wende = true; a.phase = 'wende'; this.melde('umgelenkt', { id: a.id, klasse: neu.klasse }); }
       else { a.aus = 'zerstoert'; this.melde('selbstzerstoerung', { id: a.id, pos: { ...a.pos } }); }
       return;
     }
     const koeder = a.getaeuscht && this.koeder.find(k => k.id === a.getaeuscht);
-    if (a.getaeuscht && !koeder) { a.aus = 'verfehlt'; this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: { ...a.pos } }); return; }
-    const tempo = Math.max(1, laenge(a.vel)), dichte = luft(a.pos.y);
-    a.brennt = a.alter < AR.schub;
-    if (a.alter < AR.kippen) {                             // senkrecht aus dem Rohr
-      a.vel.y += AR.beschl * 0.75 * dt;
-    } else {
-      const wahr = koeder || t, nah = abstand(wahr.pos, a.pos) < 4200;
-      a.phase = nah ? 'endanflug' : 'flug';
-      // Erst führt das Bodenradar (geschätzte Spur), auf den letzten Kilometern sieht die Rakete selbst.
-      const basis = nah || !spur ? { pos: wahr.pos, vel: wahr.vel, klasse: t ? t.art : 'jet' } : spur;
-      const rest = this._treffzeit(a, basis, tempo);
-      const p = this.vorhersage(basis, rest);
-      if (p.y < Math.max(0, hoehe(p.x, p.z)) + 40) p.y = Math.max(0, hoehe(p.x, p.z)) + 60;
-      a.treffpunkt = p; a.restzeit = rest;
-      const streuung = nah ? 7.5 : 0;
-      let wunsch = plus(minus(p, a.pos), a.fehler, streuung);
-      const eben = Math.hypot(wunsch.x, wunsch.z);
-      if (!nah && eben > 5000) wunsch.y += eben * 0.16;     // hoch steigen, dünne Luft bremst weniger
-      const griff = AR.quer * klemme((tempo / 800) ** 2, 0.25, 1) * klemme(dichte * 1.7, 0.45, 1);
-      a.vel = drehe(a.vel, wunsch, (a.alter < 2.6 ? 1.5 : griff / tempo) * dt);
-      const r = einheit(a.vel), dv = (a.brennt ? AR.beschl : 0) - AR.bremse * dichte * tempo * tempo * (a.brennt ? 0.3 : 1) - G * r.y;
-      a.vel = plus(a.vel, r, dv * dt);
+    if (a.getaeuscht && !koeder) { this._vorbei(a, t, true); return; }
+    const tempo = Math.max(1, laenge(a.vel)), wahr = koeder || t;
+    if (a.alter < AR.kippen) a.vel.y += AR.beschl * 0.75 * dt;      // senkrecht aus dem Rohr
+    else {
+      // Erst führt das Bodenradar (geschätzte Spur), auf den letzten Kilometern sieht die Rakete selbst –
+      // aber nur nach vorne. Beim Umdrehen muss wieder das Radar helfen.
+      const vorn = punkt(einheit(a.vel), einheit(minus(wahr.pos, a.pos))) > 0.25, nah = vorn && abstand(wahr.pos, a.pos) < 4200;
+      a.phase = nah ? 'endanflug' : a.wende ? 'wende' : 'flug';
+      this._lenke(a, nah || !spur ? { pos: wahr.pos, vel: wahr.vel, klasse: t ? t.art : 'jet' } : spur, dt, nah);
     }
     const altPos = a.pos; a.pos = plus(a.pos, a.vel, dt);
-    const wahr = koeder || t;
     // Kleinster Abstand innerhalb dieses Zeitschritts (beide bewegen sich sehr schnell)
     const rel = minus(altPos, plus(wahr.pos, wahr.vel, -dt)), rv = minus(a.vel, wahr.vel);
     const tn = klemme(-punkt(rel, rv) / (punkt(rv, rv) || 1), 0, dt), nahste = laenge(plus(rel, rv, tn));
     if (a.alter > 1.2 && nahste < AR.zuender) {
-      const wo = plus(wahr.pos, wahr.vel, tn - dt);
-      a.aus = 'treffer';
-      if (koeder) { this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: wo, koeder: true }); return; }
-      this._zerstoere(t, wo, 'rakete', a);
-      return;
+      if (koeder) { this._vorbei(a, t, true); return; }     // durch den Täuschkörper hindurch
+      a.aus = 'treffer'; if (a.wenden) this.zahlen.zweiterAnlauf++;
+      this._zerstoere(t, plus(wahr.pos, wahr.vel, tn - dt), 'rakete', a); return;
     }
-    const weitJetzt = abstand(wahr.pos, a.pos);
-    a.naechste = Math.min(a.naechste, weitJetzt);
-    const vorbei = a.phase === 'endanflug' && weitJetzt > a.naechste + 420;
-    if (vorbei || a.alter > AR.leben || (a.alter > 9 && tempo < AR.minTempo) || a.pos.y < Math.max(0, hoehe(a.pos.x, a.pos.z)) + 2) {
-      a.aus = 'verfehlt'; this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: { ...a.pos } });
+    const weit = abstand(wahr.pos, a.pos);
+    if (a.phase === 'endanflug') a.naechste = Math.min(a.naechste, weit);
+    if (a.naechste < 1500 && weit > a.naechste + 160) { this._vorbei(a, t, !!koeder); return; }
+    const leben = a.wende ? AR.wendeLeben : AR.leben, mindest = a.wende ? AR.wendeTempo : AR.minTempo;
+    if (a.alter > leben || (a.alter > 9 && tempo < mindest) || a.pos.y < Math.max(0, hoehe(a.pos.x, a.pos.z)) + 2) {
+      a.aus = 'verfehlt'; this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, tempo });
     }
   }
 

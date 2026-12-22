@@ -22,7 +22,7 @@ test('Zivilflugzeuge werden nie beschossen, auch nicht von Hand', () => {
 });
 test('Erst entdeckt, dann erkannt, dann Start, dann Treffer', () => {
   const sim = new Simulation({ seed: 3 }); sim.pause = 1e9; sim.angriff('jet', 1);
-  const t = lauf(sim, 90).map(e => e.typ); const i = n => t.indexOf(n);
+  const t = lauf(sim, 150).map(e => e.typ); const i = n => t.indexOf(n);
   assert.ok(i('entdeckt') < i('erkannt') && i('erkannt') < i('start') && i('start') < i('treffer'), t.join(' '));
 });
 test('Automatik aus = kein Schuss', () => {
@@ -38,4 +38,19 @@ test('Marschflugkörper fliegen über Berge statt dagegen', () => {
     const sim = new Simulation({ seed: seed * 77 }); sim.pause = 1e9; sim.automatik = false; sim.angriff('marsch', 3);
     for (const e of lauf(sim, 170)) if (e.typ === 'einschlag') assert.ok(Math.hypot(e.pos.x, e.pos.z) < 3200, `Aufprall ${Math.hypot(e.pos.x, e.pos.z).toFixed(0)} m vor der Stadt, Startwert ${seed}`);
   }
+});
+
+// Rakete, die gerade am Ziel vorbeigeflogen ist
+const daneben = (art, tempo, zielVel) => { const sim = new Simulation({ seed: 2 }); sim.pause = 1e9; const a = { pos: { x: 0, y: 3000, z: -12300 }, vel: { x: 0, y: 0, z: -tempo }, alter: 14, zweit: 2.6 }; return sim.schafftEs(a, { art, pos: { x: 0, y: 3000, z: -12000 }, vel: zielVel }); };
+test('Umkehren nur, wenn der Schwung reicht', () => {
+  assert.ok(daneben('drohne', 850, { x: 0, y: 0, z: 105 }) > 0, 'schnelle Rakete, langsame Drohne: geht');
+  assert.equal(daneben('jet', 300, { x: 0, y: 0, z: 270 }), 0, 'Rakete fast stehen geblieben: geht nicht');
+  assert.equal(daneben('ballist', 850, { x: 0, y: -600, z: 800 }), 0, 'ballistische Rakete ist längst weg');
+});
+test('Umkehrende Raketen holen sich ihr Ziel wirklich und werden dabei langsamer', () => {
+  let wenden = 0, geholt = 0;
+  for (let seed = 1; seed <= 14; seed++) { const sim = new Simulation({ seed: seed * 53 }); sim.pause = 1e9; sim.angriff('jet', 4); sim.angriff('drohne', 6); const start = new Map();
+    lauf(sim, 130, (s, e) => { for (const x of e) if (x.typ === 'vorbei') { const a = s.abfang.find(q => q.id === x.id); start.set(x.id, Math.hypot(a.vel.x, a.vel.y, a.vel.z)); } for (const a of s.abfang) if (start.has(a.id) && a.phase === 'wende') assert.ok(Math.hypot(a.vel.x, a.vel.y, a.vel.z) <= start.get(a.id) + 460); });
+    wenden += sim.zahlen.wenden; geholt += sim.zahlen.zweiterAnlauf; }
+  assert.ok(wenden >= 3 && geholt >= 1, `${wenden} umgedreht, ${geholt} im zweiten Anlauf getroffen`);
 });

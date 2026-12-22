@@ -4,9 +4,9 @@ import { ARTEN, RADAR_WEITE } from './simulation.js';
 
 const $ = id => document.getElementById(id);
 const HELL = '238,242,246', FEIND = '255,106,85', ZIVIL = '125,183,255';
-const km = m => (m / 1000).toLocaleString('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
+const km = m => (m / 1000).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + ' km';
 const weit = p => Math.hypot(p.x - STADT.x, p.z - STADT.z);
-const VIELE = { jet: 'Kampfjet', marsch: 'Marschflugkörper', ballist: 'Ballistische Rakete', drohne: 'Drohne', bombe: 'Gleitbombe', zivil: 'Passagierflugzeug' };
+const NAME = Object.fromEntries(Object.entries(ARTEN).map(([k, a]) => [k, a.name]));
 
 export class Anzeige {
   constructor(sim, ansicht) { this.sim = sim; this.ansicht = ansicht; this.gewaehlt = null; this.funkRest = 0; this.funkRang = 0; this.listeUhr = 0; this.zeilen = new Map(); this.marken = $('marken'); this.mc = this.marken.getContext('2d'); this.schirm = $('schirm'); this.sc = this.schirm.getContext('2d'); this.groesse(); }
@@ -63,7 +63,7 @@ export class Anzeige {
       const frei = innerWidth <= 760 || p.x < innerWidth - 460 || p.y > 128 + Math.min(7, s.spuren.length) * 58;   // rechts steht schon die Liste
       if ((an || vorn.has(t.id) || t.freund) && !kino && frei) {
         const links = p.x > innerWidth - 175, x = p.x + (links ? -g - 9 : g + 9); let y = p.y; c.textAlign = links ? 'right' : 'left'; while (belegt.some(b => Math.abs(b.x - x) < 150 && Math.abs(b.y - y) < 33)) y += 34; belegt.push({ x, y });
-        c.shadowBlur = 7; c.font = '550 13.5px -apple-system, sans-serif'; c.fillStyle = `rgb(${HELL})`; c.fillText(VIELE[t.klasse], x, y - 8); c.font = '12.5px -apple-system, sans-serif'; c.fillStyle = `rgba(${HELL},.75)`;
+        c.shadowBlur = 7; c.font = '550 13.5px -apple-system, sans-serif'; c.fillStyle = `rgb(${HELL})`; c.fillText(NAME[t.klasse], x, y - 8); c.font = '12.5px -apple-system, sans-serif'; c.fillStyle = `rgba(${HELL},.75)`;
         c.fillText(`${km(weit(t.pos))}, ${Math.round(Math.hypot(t.vel.x, t.vel.y, t.vel.z) * 3.6 / 10) * 10} km/h`, x, y + 8); c.shadowBlur = 0;
       }
     }
@@ -77,16 +77,18 @@ export class Anzeige {
 
   ereignisse(liste) {
     for (const e of liste) {
-      const sp = e.id && this.sim.spuren.find(s => s.id === e.id);
-      if (e.typ === 'welle') this.funk(`Welle ${e.nummer} kommt`, 3);
-      else if (e.typ === 'entdeckt') this.funk('Das Radar hat etwas entdeckt', 0, 1.6);
-      else if (e.typ === 'erkannt') this.funk(e.freund ? 'Passagierflugzeug erkannt, wird nicht beschossen' : `${VIELE[e.klasse]} erkannt${sp ? ', noch ' + km(weit(sp.pos)) + ' entfernt' : ''}`, e.freund || e.klasse === 'ballist' ? 3 : 1);
-      else if (e.typ === 'start') this.funk('Abfangrakete gestartet', 1, 1.8);
-      else if (e.typ === 'treffer') this.funk(e.womit === 'kanone' ? `${VIELE[e.art]} von der Kanone erwischt` : `Treffer: ${VIELE[e.art]} in ${km(e.pos.y)} Höhe`, 2);
-      else if (e.typ === 'verfehlt') this.funk(e.koeder ? 'Verfehlt, auf einen Täuschkörper hereingefallen' : 'Verfehlt', 2);
-      else if (e.typ === 'einschlag' && e.inStadt) this.funk(`Einschlag in der Stadt: ${VIELE[e.art]}`, 4, 3.2);
-      else if (e.typ === 'geschafft') this.funk(`Welle ${e.nummer} abgewehrt`, 4, 3.6);
-      else if (e.typ === 'verloren') { $('endsatz').textContent = `Du hast bis Welle ${e.welle} durchgehalten und ${this.sim.zahlen.abgeschossen} Angreifer abgeschossen.`; setTimeout(() => { if (this.sim.vorbei) { $('ende').hidden = false; document.body.classList.add('vorbei'); } }, 1800); }
+      const sp = e.id && this.sim.spuren.find(s => s.id === e.id), kmh = e.tempo && Math.round(e.tempo * 3.6 / 50) * 50;
+      if (e.typ === 'welle') this.funk(`Wave ${e.nummer} incoming`, 3);
+      else if (e.typ === 'entdeckt') this.funk('Radar contact', 0, 1.6);
+      else if (e.typ === 'erkannt') this.funk(e.freund ? 'Airliner identified, holding fire' : `${NAME[e.klasse]} identified${sp ? ', ' + km(weit(sp.pos)) + ' out' : ''}`, e.freund || e.klasse === 'ballist' ? 3 : 1);
+      else if (e.typ === 'start') this.funk('Interceptor launched', 1, 1.8);
+      else if (e.typ === 'treffer') this.funk(e.womit === 'kanone' ? `${NAME[e.art]} shot down by the guns` : `Hit: ${NAME[e.art].toLowerCase()} at ${km(e.pos.y)} altitude`, 2);
+      else if (e.typ === 'vorbei') this.funk(e.koeder ? 'Fooled by a flare, turning back' : 'Missed, turning back for another try', 3, 3);
+      else if (e.typ === 'umgelenkt') this.funk(`Target gone, interceptor redirected to a ${NAME[e.klasse].toLowerCase()}`, 2);
+      else if (e.typ === 'verfehlt') this.funk(`${e.koeder ? 'Fooled by a flare' : 'Missed'}${kmh ? `, not enough speed left to turn back (${kmh} km/h)` : ''}`, 2);
+      else if (e.typ === 'einschlag' && e.inStadt) this.funk(`City hit: ${NAME[e.art].toLowerCase()}`, 4, 3.2);
+      else if (e.typ === 'geschafft') this.funk(`Wave ${e.nummer} cleared`, 4, 3.6);
+      else if (e.typ === 'verloren') { const n = this.sim.zahlen.abgeschossen; $('endsatz').textContent = `You held out until wave ${e.welle} and shot down ${n} attacker${n === 1 ? '' : 's'}.`; setTimeout(() => { if (this.sim.vorbei) { $('ende').hidden = false; document.body.classList.add('vorbei'); } }, 1800); }
     }
   }
 
@@ -94,18 +96,18 @@ export class Anzeige {
     const s = this.sim; if (this.funkRest > 0 && (this.funkRest -= dt) <= 0) $('funk').style.opacity = 0;
     if ((this.listeUhr -= dt) > 0) return; this.listeUhr = 0.2;
     const setze = (id, t) => { const e = $(id); if (e.textContent !== t) e.textContent = t; }, feinde = s.spuren.filter(t => !t.freund), n = s.abfang.length;
-    setze('welle', s.welle ? `Welle ${s.welle}` : 'Bereit'); setze('satz', feinde.length ? `${feinde.length === 1 ? 'Ein Ziel' : feinde.length + ' Ziele'} auf dem Radar, ${n === 0 ? 'keine Rakete' : n === 1 ? 'eine Rakete' : n + ' Raketen'} unterwegs` : 'Der Himmel ist ruhig');
-    setze('stadt', Math.round(s.stadt.leben) + ' %'); $('stadt').classList.toggle('knapp', s.stadt.leben < 40); setze('rohre', String(s.geladen())); $('rohre').classList.toggle('knapp', s.geladen() < 6); setze('abschuesse', String(s.zahlen.abgeschossen));
+    setze('welle', s.welle ? `Wave ${s.welle}` : 'Standby'); setze('satz', feinde.length ? `${feinde.length} target${feinde.length === 1 ? '' : 's'} on radar, ${n || 'no'} interceptor${n === 1 ? '' : 's'} in flight` : 'The sky is quiet');
+    setze('stadt', Math.round(s.stadt.leben) + '%'); $('stadt').classList.toggle('knapp', s.stadt.leben < 40); setze('rohre', String(s.geladen())); $('rohre').classList.toggle('knapp', s.geladen() < 6); setze('abschuesse', String(s.zahlen.abgeschossen));
     if (this.gewaehlt && !s.spuren.some(t => t.id === this.gewaehlt)) this.gewaehlt = null;
     const platz = Math.max(2, Math.floor((innerHeight - 122 - 230) / 50)), oben = s.spuren.filter(t => t.fest).sort((a, b) => (b.id === this.gewaehlt) - (a.id === this.gewaehlt) || b.rang - a.rang).slice(0, Math.min(7, platz)), da = new Set();
     for (const t of oben) {
       da.add(t.id); let z = this.zeilen.get(t.id);
       if (!z) { z = document.createElement('li'); z.innerHTML = '<button class="zeile"><b></b><i></i><span></span><i class="rest"></i></button>'; z.firstChild.onclick = () => this.waehle(t.id); this.zeilen.set(t.id, z); }
-      const [b, i, sp, r] = z.firstChild.children; b.textContent = VIELE[t.klasse]; i.textContent = km(weit(t.pos)); sp.textContent = { verfolgt: 'wird verfolgt', beschossen: t.beschossen > 1 ? `${t.beschossen} Raketen fliegen hin` : 'Rakete fliegt hin', zivil: 'Zivil, kein Beschuss' }[t.stufe] || ''; r.textContent = Number.isFinite(t.einschlagIn) && t.einschlagIn < 200 ? `noch ${Math.round(t.einschlagIn)} s` : '';
+      const [b, i, sp, r] = z.firstChild.children; b.textContent = NAME[t.klasse]; i.textContent = km(weit(t.pos)); sp.textContent = t.kehrtUm ? 'interceptor turning back' : { verfolgt: 'tracking', beschossen: t.beschossen > 1 ? `${t.beschossen} interceptors on the way` : 'interceptor on the way', zivil: 'civilian, holding fire' }[t.stufe] || ''; r.textContent = Number.isFinite(t.einschlagIn) && t.einschlagIn < 200 ? `${Math.round(t.einschlagIn)} s left` : '';
       z.className = (t.freund ? 'freund ' : '') + (t.id === this.gewaehlt ? 'gewaehlt' : '');
       let f = z.querySelector('.feuer'); const hand = !s.automatik && t.id === this.gewaehlt && !t.freund;
-      if (hand && !f) { f = document.createElement('button'); f.className = 'feuer'; f.onclick = () => { if (!s.freigeben(t.id)) this.funk('Gerade außer Reichweite oder nichts geladen', 4, 1.8); }; z.append(f); }
-      if (!hand && f) f.remove(); else if (f) f.textContent = t.beschossen ? 'Noch eine Rakete starten' : 'Rakete starten';
+      if (hand && !f) { f = document.createElement('button'); f.className = 'feuer'; f.onclick = () => { if (!s.freigeben(t.id)) this.funk('Out of range or nothing loaded', 4, 1.8); }; z.append(f); }
+      if (!hand && f) f.remove(); else if (f) f.textContent = t.beschossen ? 'Launch another' : 'Launch interceptor';
     }
     for (const [id, z] of this.zeilen) if (!da.has(id)) { z.remove(); this.zeilen.delete(id); }
     oben.forEach((t, i) => { const z = this.zeilen.get(t.id), l = $('liste'); if (l.children[i] !== z) l.insertBefore(z, l.children[i] || null); });

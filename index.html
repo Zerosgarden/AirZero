@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Luftabwehr</title>
+<title>Air Defense</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="stil.css">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }</script>
@@ -13,43 +13,46 @@
 <canvas id="marken"></canvas>
 <div id="hud">
   <header>
-    <div id="lage"><h1 id="welle">Welle 1</h1><p id="satz"></p></div>
+    <div id="lage"><h1 id="welle">Standby</h1><p id="satz"></p><p id="hinweis">Use W A S D, Q and E to fly around</p></div>
     <dl id="werte">
-      <div><dt>Stadt</dt><dd id="stadt">100 %</dd></div>
-      <div><dt>Raketen<span> geladen</span></dt><dd id="rohre">24</dd></div>
-      <div><dt>Abgeschossen</dt><dd id="abschuesse">0</dd></div>
+      <div><dt>City</dt><dd id="stadt">100%</dd></div>
+      <div><dt>Interceptors<span> ready</span></dt><dd id="rohre">24</dd></div>
+      <div><dt>Shot down</dt><dd id="abschuesse">0</dd></div>
     </dl>
   </header>
-  <ol id="liste" aria-label="Verfolgte Ziele"></ol>
+  <ol id="liste" aria-label="Tracked targets"></ol>
   <p id="funk" role="status" aria-live="polite"></p>
   <footer>
-    <canvas id="schirm" aria-label="Radarschirm"></canvas>
-    <div id="angriff" role="group" aria-label="Angriff schicken"><span>Angriff schicken</span>
-      <button data-art="jet" data-n="2"><svg viewBox="0 0 24 24"><path d="M12 1.5 13.6 8 21 15v2l-7-1.8-.5 3.8 2.5 2v1.3L12 21.4l-4 .9V21l2.5-2-.5-3.8L3 17v-2l7.4-7z"/></svg>Kampfjets<kbd>1</kbd></button>
-      <button data-art="marsch" data-n="3"><svg viewBox="0 0 24 24"><path d="M12 1.5c1.3 1.3 1.7 3 1.7 5v3.3L20 12v2l-6.3-.6V18l2.3 2v1.5h-8V20l2.3-2v-4.6L4 14v-2l6.3-2.2V6.5c0-2 .4-3.7 1.7-5z"/></svg>Marschflugkörper<kbd>2</kbd></button>
-      <button data-art="ballist" data-n="2"><svg viewBox="0 0 24 24"><path d="M12 1c1.9 2.3 2.7 4.6 2.7 7.5V17l2.8 3.2V22.5h-11v-2.3L9.3 17V8.5C9.3 5.6 10.1 3.3 12 1z"/></svg>Ballistische Raketen<kbd>3</kbd></button>
-      <button data-art="drohne" data-n="8"><svg viewBox="0 0 24 24"><path d="M12 3 21.5 18.5V20H14l-1 1.5h-2L10 20H2.5v-1.5z"/></svg>Drohnenschwarm<kbd>4</kbd></button>
+    <canvas id="schirm" aria-label="Radar screen"></canvas>
+    <div id="angriff" role="group" aria-label="Send an attack"><span>Send an attack</span>
+      <button data-art="jet" data-n="2"><svg viewBox="0 0 24 24"><path d="M12 1.5 13.6 8 21 15v2l-7-1.8-.5 3.8 2.5 2v1.3L12 21.4l-4 .9V21l2.5-2-.5-3.8L3 17v-2l7.4-7z"/></svg>Fighter jets<kbd>1</kbd></button>
+      <button data-art="marsch" data-n="3"><svg viewBox="0 0 24 24"><path d="M12 1.5c1.3 1.3 1.7 3 1.7 5v3.3L20 12v2l-6.3-.6V18l2.3 2v1.5h-8V20l2.3-2v-4.6L4 14v-2l6.3-2.2V6.5c0-2 .4-3.7 1.7-5z"/></svg>Cruise missiles<kbd>2</kbd></button>
+      <button data-art="ballist" data-n="2"><svg viewBox="0 0 24 24"><path d="M12 1c1.9 2.3 2.7 4.6 2.7 7.5V17l2.8 3.2V22.5h-11v-2.3L9.3 17V8.5C9.3 5.6 10.1 3.3 12 1z"/></svg>Ballistic missiles<kbd>3</kbd></button>
+      <button data-art="drohne" data-n="8"><svg viewBox="0 0 24 24"><path d="M12 3 21.5 18.5V20H14l-1 1.5h-2L10 20H2.5v-1.5z"/></svg>Drone swarm<kbd>4</kbd></button>
     </div>
     <div id="schalter">
-      <button id="automatik" aria-pressed="true">Automatik</button>
-      <button id="zeitlupe" aria-pressed="false">Zeitlupe</button>
-      <button id="kino" aria-pressed="true">Kino-Kamera</button>
-      <button id="ton" aria-pressed="false">Ton</button>
-      <button id="erklaer" aria-expanded="false">So funktioniert’s</button>
+      <button id="automatik" aria-pressed="true">Autofire</button>
+      <button id="fliegen" aria-pressed="false">Free fly</button>
+      <button id="zeitlupe" aria-pressed="false">Slow motion</button>
+      <button id="kino" aria-pressed="true">Cinematic camera</button>
+      <button id="ton" aria-pressed="true">Sound</button>
+      <button id="erklaer" aria-expanded="false">How it works</button>
     </div>
   </footer>
 </div>
 <aside id="wissen" hidden>
-  <button id="zu" aria-label="Schließen">Schließen</button>
-  <h2>So funktioniert’s</h2>
-  <h3>1. Entdecken</h3><p>Das Radar dreht sich und misst bei jeder Runde, wo etwas fliegt. Jede Messung ist ein bisschen ungenau. Berge verdecken tiefe Flieger, darum tauchen Marschflugkörper erst spät auf.</p>
-  <h3>2. Verfolgen</h3><p>Aus mehreren Messungen wird eine Spur: Wo ist es, wie schnell, wohin will es? Nach drei Messungen ist die Spur sicher genug.</p>
-  <h3>3. Erkennen</h3><p>Tempo und Höhe verraten, was es ist. Passagierflugzeuge funken eine Kennung und werden nie beschossen.</p>
-  <h3>4. Entscheiden</h3><p>Wer die Stadt zuerst trifft und am meisten zerstört, kommt zuerst dran. Werden die Raketen knapp, bleiben billige Drohnen den Kanonen an der Stadt überlassen.</p>
-  <h3>5. Abfangen</h3><p>Die Rakete fliegt nicht zum Ziel, sondern dorthin, wo es gleich sein wird. Das Radar führt sie, auf den letzten Kilometern sucht sie selbst. Jets weichen aus und werfen Täuschkörper.</p>
-  <p class="klein">Der Ablauf ist wie bei echten Systemen. Reichweiten, Tempo und Trefferchancen sind für das Spiel erfunden, und die Flugzeuge sind viel zu groß gezeichnet, damit man sie sieht.</p>
+  <button id="zu" aria-label="Close">Close</button>
+  <h2>How it works</h2>
+  <h3>1. Detect</h3><p>The radar spins and measures where things are on every turn. Each reading is slightly off. Mountains hide low flyers, so cruise missiles show up late.</p>
+  <h3>2. Track</h3><p>Several readings become a track: where is it, how fast, where is it going? After three readings the track is good enough.</p>
+  <h3>3. Identify</h3><p>Speed and altitude give away what it is. Airliners answer with a radio code and are never fired at.</p>
+  <h3>4. Decide</h3><p>Whatever hits the city first and hardest gets shot first. When interceptors run low, cheap drones are left to the guns in the city.</p>
+  <h3>5. Intercept</h3><p>The interceptor does not fly at the target. It flies to where the target is about to be. Radar guides it, and for the last few kilometers it sees for itself. Jets dodge and drop flares.</p>
+  <h3>6. Miss and turn back</h3><p>The engine only burns for a few seconds, after that the interceptor coasts. If it misses, it checks whether it has enough speed left to turn around, because tight turns cost a lot of speed. A small second engine burn helps it get going again. That often works against drones and cruise missiles. A ballistic missile is long gone by then.</p>
+  <h3>Controls</h3><p>W A S D to fly, Q down, E up, Shift faster, R back to the overview. Drag to look around. Space stops time, and you can keep flying. M toggles sound, 1 to 4 send attacks.</p>
+  <p class="klein">The steps work like in real systems. Ranges, speeds and hit chances are made up for the game, and the aircraft are drawn far too big so you can see them.</p>
 </aside>
-<div id="ende" hidden><h2>Die Stadt ist gefallen</h2><p id="endsatz"></p><button id="nochmal">Nochmal verteidigen</button></div>
+<div id="ende" hidden><h2>The city has fallen</h2><p id="endsatz"></p><button id="nochmal">Defend again</button></div>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

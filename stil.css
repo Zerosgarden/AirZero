@@ -14,6 +14,7 @@ button:focus-visible { outline: 2px solid var(--hell); outline-offset: 4px; bord
 header { position: absolute; top: 26px; left: 32px; right: 32px; display: flex; justify-content: space-between; align-items: flex-start; }
 h1 { font: 600 44px/1 -apple-system, "SF Pro Display", "Helvetica Neue", sans-serif; letter-spacing: -.025em; }
 #satz { margin-top: 9px; color: var(--matt); font-size: 16px; max-width: 46ch; }
+#hinweis { margin-top: 3px; color: var(--matt); font-size: 14px; } @media (hover: none) { #hinweis, #fliegen { display: none !important; } }
 #werte { display: flex; gap: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 #werte dt { color: var(--matt); font-size: 14px; } #werte dd { font: 600 27px/1.15 -apple-system, "SF Pro Display", sans-serif; letter-spacing: -.015em; }
 #werte .knapp { color: var(--feind); }
@@ -35,6 +36,7 @@ footer { position: absolute; left: 32px; right: 32px; bottom: 28px; display: fle
 #angriff svg { width: 30px; height: 30px; fill: var(--feind); }
 #angriff kbd { display: none; }
 #schalter { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; font-size: 14.5px; }
+#schalter { position: relative; } #schalter::before { content: ""; position: absolute; z-index: -1; inset: -34px -32px -28px -90px; background: linear-gradient(to left, rgba(5, 9, 17, .72), rgba(5, 9, 17, .5) 55%, transparent); -webkit-mask: linear-gradient(transparent, #000 40px); mask: linear-gradient(transparent, #000 40px); }
 #schalter button { padding: 5px 0; color: var(--matt); transition: color .15s; display: flex; align-items: center; gap: 10px; } #schalter button:hover { color: var(--hell); }
 #schalter [aria-pressed]::after { content: ""; width: 30px; height: 18px; border-radius: 9px; background: radial-gradient(circle at 9px 9px, #dfe6ee 6.5px, transparent 7px), rgba(255, 255, 255, .2); transition: background .15s; }
 #schalter [aria-pressed="true"] { color: var(--hell); } #schalter [aria-pressed="true"]::after { background: radial-gradient(circle at 21px 9px, #0b1220 6.5px, transparent 7px), var(--hell); }

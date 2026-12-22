@@ -26,7 +26,7 @@ export class Ansicht {
     const sonne = new THREE.DirectionalLight(0xffa466, 2.5); sonne.position.copy(SONNE).multiplyScalar(100); this.szene.add(sonne);
     const kante = new THREE.DirectionalLight(0x9db8e6, 0.9); kante.position.set(40, 60, 70); this.szene.add(kante);
     this.rauch = new Partikel(this.szene, { menge: 26000 }); this.feuer = new Partikel(this.szene, { menge: 9000, leuchtend: true }); this.lichter = new Lichter(this.szene);
-    this.modelle = new Map(); this.truemmer = []; this.braende = []; this.blitze = []; this.zeit = 0; this.beben = 0;
+    this.modelle = new Map(); this.truemmer = []; this.braende = []; this.blitze = []; this.zeit = 0; this.beben = 0; this.tasten = { vor: 0, rechts: 0, hoch: 0, schnell: false };
     this.kam = { art: 'frei', az: 0.30, hoch: 0.115, weit: 98, mitte: V(3, 17, -14), blick: V(0, 0, -1), id: null, ruhe: 0 };
     this._stellung();
     const ziel = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Math.min(devicePixelRatio || 1, 2) > 1.2 ? 2 : 4 });
@@ -112,7 +112,7 @@ export class Ansicht {
     for (const a of sim.abfang) {
       const m = this._flugkoerper(a, 'abfang', rest), h = m.p.clone().addScaledVector(m.d, -0.56 * m.gross);
       if (a.brennt) { const f = zf(0.85, 1.15); L.setze(h, 6 * f, 3.4 * f, 1.5 * f, 0.85 * m.gross * f, 5); this._spur(m, h, 0.2, (p, d) => { R.setze(z, p, kugel(0.3).addScaledVector(d, -1.2), zf(12, 19), [0.13, zf(0.6, 1.05), 1.4, 0.004], [1.12, 1.1, 1.08, 0.42]); if (Math.random() < 0.5) F.setze(z, p, d.clone().multiplyScalar(-2), 0.18, [0.3, 0.1, 1, 0], [3.4, 1.5, 0.45, 1]); }); }
-      else { L.setze(h, 0.9, 0.5, 0.3, 0.12 * m.gross, 2); this._spur(m, h, 0.65, p => R.setze(z, p, V(), 7, [0.05, 0.3, 1, 0], [1, 1, 1.05, 0.2])); }
+      else { L.setze(h, 0.9, 0.5, 0.3, 0.12 * m.gross, 2); this._spur(m, h, a.wende ? 0.34 : 0.65, p => R.setze(z, p, V(), a.wende ? 12 : 7, a.wende ? [0.09, 0.5, 1, 0] : [0.05, 0.3, 1, 0], [1.1, 1.1, 1.15, a.wende ? 0.36 : 0.2])); }   // in der Kurve kondensiert die Luft: dickere Spur
     }
     for (const [id, m] of this.modelle) if (m.da !== this.bildNr) { this.szene.remove(m.o); this.modelle.delete(id); }
     for (const t of this.truemmer) { t.rest -= dtSpiel; t.v.y -= 0.0981 * 1.6 * dtSpiel; t.v.multiplyScalar(1 - 0.12 * dtSpiel); t.p.addScaledVector(t.v, dtSpiel); if (t.p.y < Math.max(0, hoehe(t.p.x / S, t.p.z / S) * S)) t.rest = 0; if (t.glut) L.setze(t.p, 2.4, 0.9, 0.25, 0.22, 2.5); this._spur(t, t.p, 0.17, p => R.setze(z, p, kugel(0.05), 6, [0.08, 0.45, 1, 0], [0.45, 0.43, 0.43, 0.34])); }
@@ -139,6 +139,14 @@ export class Ansicht {
       const seite = V().crossVectors(k.blick, OBEN).normalize(), ab = m.art === 'abfang' ? 3.1 : 5;
       c.position.copy(m.p).addScaledVector(k.blick, -ab).addScaledVector(seite, ab * 0.22).add(V(0, ab * 0.24, 0));
       k.punkt = m.p.clone().addScaledVector(k.blick, zu ? Math.min(30, zu.p.distanceTo(m.p)) * 0.6 + 2 : 6); c.lookAt(k.punkt); k.halt = c.position.clone();
+    } else if (k.art === 'flug') {                         // selbst fliegen: WASD, Q runter, E hoch
+      const t = this.tasten, cp = Math.cos(k.nick), vor = V(-Math.sin(k.gier) * cp, Math.sin(k.nick), -Math.cos(k.gier) * cp), rechts = V(Math.cos(k.gier), 0, -Math.sin(k.gier));
+      const boden = Math.max(0, hoehe(k.pos.x / S, k.pos.z / S) * S), tempo = Math.max(7, Math.min(46, 7 + (k.pos.y - boden) * 0.7)) * (t.schnell ? 3 : 1);
+      const soll = V().addScaledVector(vor, t.vor).addScaledVector(rechts, t.rechts).add(V(0, t.hoch, 0)); if (soll.lengthSq() > 1) soll.normalize();
+      k.v.lerp(soll.multiplyScalar(tempo), 1 - Math.exp(-dt * 7)); k.pos.addScaledVector(k.v, dt);
+      k.pos.x = Math.max(-325, Math.min(325, k.pos.x)); k.pos.z = Math.max(-325, Math.min(325, k.pos.z)); k.pos.y = Math.min(190, k.pos.y);
+      const unten = Math.max(Math.max(0, hoehe(k.pos.x / S, k.pos.z / S) * S) + 0.45, this.welt.dach(k.pos.x, k.pos.z) + 0.3); if (k.pos.y < unten) { k.pos.y += (unten - k.pos.y) * (1 - Math.exp(-dt * 14)); k.v.y = Math.max(0, k.v.y); }
+      k.kipp += (-t.rechts * 0.035 - k.kipp) * (1 - Math.exp(-dt * 5)); c.position.copy(k.pos); c.rotation.set(k.nick, k.gier, k.kipp, 'YXZ');
     } else if (k.art === 'folgen') {                       // Ziel ist weg: kurz auf die Explosion schauen
       if (k.explosion && !k.weg) { k.weg = true; k.halt = k.explosion.clone().addScaledVector(k.blick, -19).add(V(0, 2.5, 0)); }   // im Blitz auf Abstand gehen
       if (k.halt) { if (k.explosion) k.halt.addScaledVector(k.blick, -dt * 1.5); c.position.copy(k.halt); if (k.punkt) c.lookAt(k.explosion || k.punkt); } else k.art = 'frei';
@@ -146,12 +154,17 @@ export class Ansicht {
       if (k.ruhe > 4) k.az += dt * 0.006 * Math.cos(this.zeit * 0.05);
       const p = V(Math.sin(k.az) * Math.cos(k.hoch), Math.sin(k.hoch), Math.cos(k.az) * Math.cos(k.hoch)).multiplyScalar(k.weit).add(k.mitte);
       p.y = Math.max(p.y, Math.max(0, hoehe(p.x / S, p.z / S)) * S + 1.6); c.position.copy(p); c.lookAt(k.mitte);
+      if (k.heim) { k.heim.t += dt / 1.1; const q = Math.min(1, k.heim.t), e = q * q * (3 - 2 * q); c.position.lerpVectors(k.heim.p, p, e); c.quaternion.copy(k.heim.q.clone().slerp(c.quaternion, e)); if (q >= 1) k.heim = null; }   // weich zurück zur Übersicht
     }
     this.beben *= Math.exp(-dt * 3.2); if (this.beben > 0.002) { const b = this.beben * 0.012; c.rotateX(zf(-b, b)); c.rotateY(zf(-b, b)); }
+    this.kameraTempo = this._alt && dt > 0 ? Math.min(140, c.position.distanceTo(this._alt) / dt) : 0; (this._alt ??= V()).copy(c.position);
     c.updateMatrixWorld();
   }
-  ziehe(dx, dy) { const k = this.kam; k.az -= dx * 0.0042; k.hoch = Math.max(0.02, Math.min(1.45, k.hoch + dy * 0.0036)); k.ruhe = 0; }
-  zoome(f) { this.kam.weit = Math.max(9, Math.min(330, this.kam.weit * f)); this.kam.ruhe = 0; }
+  // Freiflug beginnt genau dort, wo die Kamera gerade steht
+  fliege() { const k = this.kam, d = this.kamera.getWorldDirection(V()); Object.assign(k, { art: 'flug', id: null, zielId: null, heim: null, pos: this.kamera.position.clone(), v: V(), gier: Math.atan2(-d.x, -d.z), nick: Math.asin(Math.max(-1, Math.min(1, d.y))), kipp: 0 }); }
+  heim() { const c = this.kamera; this.frei({ heim: { p: c.position.clone(), q: c.quaternion.clone(), t: 0 }, ruhe: 0 }); }
+  ziehe(dx, dy) { const k = this.kam; if (k.art === 'flug') { k.gier -= dx * 0.0034; k.nick = Math.max(-1.5, Math.min(1.5, k.nick - dy * 0.0034)); return; } k.heim = null; k.az -= dx * 0.0042; k.hoch = Math.max(0.02, Math.min(1.45, k.hoch + dy * 0.0036)); k.ruhe = 0; }
+  zoome(f) { const k = this.kam; if (k.art === 'flug') { const d = this.kamera.getWorldDirection(V()); k.v.addScaledVector(d, Math.max(-60, Math.min(60, -Math.log(f) * 60))); return; } this.kam.weit = Math.max(9, Math.min(330, this.kam.weit * f)); this.kam.ruhe = 0; }
   folge(id, zielId = null) { Object.assign(this.kam, { art: 'folgen', id, zielId, frisch: true, halt: null, explosion: null, weg: false }); }
   frei(teil) { Object.assign(this.kam, { art: 'frei', id: null, zielId: null }, teil); }
 

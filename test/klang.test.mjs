@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as K from '../js/klang.js';
+const alle = { luft: K.explosion(1), boden: K.explosion(4, { dauer: 5, tiefe: 44, grollen: 1.7, prasseln: 1.1 }), klein: K.explosion(6, { dauer: 1.6, tiefe: 95, grollen: 0.3 }), start: K.start(3), sirene: K.sirene(), zischen: K.zischen(7), vorbei: K.vorbei(23), ping: K.ping(), erkannt: K.erkannt(), zivil: K.zivil(), warnung: K.warnung(), geschafft: K.geschafft(), verloren: K.verloren(), klick: K.klick() };
+const schleifen = { triebwerk: K.triebwerk(), jet: K.jet(), drohne: K.drohne(), kanone: K.kanone(), wind: K.wind() };
+const eff = a => Math.sqrt(a.reduce((s, x) => s + x * x, 0) / a.length);
+test('Alle Klänge sind heil: endlich, nicht übersteuert, nicht stumm', () => { for (const [n, a] of Object.entries({ ...alle, ...schleifen })) { let p = 0; for (const x of a) { assert.ok(Number.isFinite(x), n); p = Math.max(p, Math.abs(x)); } assert.ok(p <= 0.95 && p > 0.2, `${n} Spitze ${p}`); assert.ok(eff(a) > 0.01, `${n} zu leise`); } });
+test('Einmal-Klänge enden leise, also ohne Knacken', () => { for (const [n, a] of Object.entries(alle)) { assert.ok(Math.abs(a[0]) < 0.02 && Math.abs(a.at(-1)) < 0.01, n); } });
+test('Schleifen haben keine hörbare Naht', () => { for (const [n, a] of Object.entries(schleifen)) { let s = 0; for (let i = 1; i < a.length; i++) s = Math.max(s, Math.abs(a[i] - a[i - 1])); assert.ok(Math.abs(a[0] - a.at(-1)) <= s, `${n}: Sprung an der Naht`); } });
+test('Einschlag ist tiefer als der Treffer in der Luft', () => { const hell = a => { let d = 0, e = 0; for (let i = 1; i < a.length; i++) { d += (a[i] - a[i - 1]) ** 2; e += a[i] ** 2; } return d / e; }; assert.ok(hell(alle.boden) < hell(alle.luft)); });

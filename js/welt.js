@@ -106,5 +106,8 @@ export function baueWelt(szene) {
   haeuser.forEach(([x, y, b, t, h], i) => hm.setMatrixAt(i, m.compose(new THREE.Vector3(x, hoehe(x / S, y / S) * S - 0.05, y), qd, new THREE.Vector3(b, h, t))));
   hm.frustumCulled = false; szene.add(hm);
   const tuerme = haeuser.filter(h => h[4] > 4.6).map(([x, y, , , h]) => new THREE.Vector3(x, hoehe(x / S, y / S) * S + h, y));
-  return { zeit, blitz, treffer, tuerme, anzahl: haeuser.length };
+  // Dachhöhe an einer Stelle, damit die Kamera nicht durch Häuser fliegt
+  const fach = new Map(); for (const h of haeuser) { const a = cs * h[0] + sn * h[1], b = -sn * h[0] + cs * h[1], k = Math.floor(a / RASTER) + ',' + Math.floor(b / RASTER); if (!fach.has(k)) fach.set(k, []); fach.get(k).push([a, b, h[2] / 2 + 0.16, h[3] / 2 + 0.16, hoehe(h[0] / S, h[1] / S) * S + h[4]]); }
+  const dach = (x, y) => { const a = cs * x + sn * y, b = -sn * x + cs * y; let d = 0; for (const [p, q, u, v, o] of fach.get(Math.floor(a / RASTER) + ',' + Math.floor(b / RASTER)) || []) if (Math.abs(a - p) < u && Math.abs(b - q) < v) d = Math.max(d, o); return d; };
+  return { zeit, blitz, treffer, tuerme, dach, anzahl: haeuser.length };
 }
