@@ -109,7 +109,7 @@ export class Simulation {
     const ziel = v(STADT.x + this.zz(-1300, 1300), 0, STADT.z + this.zz(-1200, 1300)); ziel.y = hoehe(ziel.x, ziel.z);
     const t = { id, art, pos: v(x, 0, z), vel: v(), ziel, lebt: true, phase: 'anflug', alter: 0, koederRest: 5, koederUhr: 0, seite: this.z() < 0.5 ? -1 : 1, neigung: 0 };
     if (art === 'jet') t.pos.y = this.zz(4200, 7800);
-    if (art === 'marsch') t.pos.y = Math.max(0, hoehe(x, z)) + 90;
+    if (art === 'marsch') for (let s = 0; s <= 2400; s += 200) t.pos.y = Math.max(t.pos.y, hoehe(x * (1 - s / r), z * (1 - s / r)) + 90);
     if (art === 'drohne') t.pos.y = Math.max(0, hoehe(x, z)) + this.zz(350, 650);
     if (art === 'zivil') { t.pos = v(-31000 * t.seite, 10200, this.zz(-15000, -9000)); t.vel = v(A.tempo * t.seite, 0, this.zz(-12, 12)); }
     else if (art === 'ballist') {
@@ -151,8 +151,9 @@ export class Simulation {
         if (t.phase === 'abdrehen' && Math.hypot(t.pos.x, t.pos.z) > KANTE - 1500) { t.lebt = false; this.melde('entkommen', { id: t.id }); }
       } else if (t.art === 'marsch') {                  // folgt dem Gelände knapp über dem Boden
         const d = einheit(v(zuZiel.x, 0, zuZiel.z));
-        let boden = 0; for (const s of [0, 400, 900, 1500]) boden = Math.max(boden, hoehe(t.pos.x + d.x * s, t.pos.z + d.z * s) - s * 0.05);
-        wunsch = eben < 700 ? zuZiel : v(d.x, klemme((boden + 85 - t.pos.y) * 0.004, -0.35, 0.5), d.z);
+        // Steigung, die nötig ist, um über alles Kommende zu passen; weit vorausschauen, sonst endet er am Berg
+        let steigung = -0.35; for (let s = 120; s <= 4400; s += s < 1500 ? 160 : 320) steigung = Math.max(steigung, (Math.max(0, hoehe(t.pos.x + d.x * s, t.pos.z + d.z * s)) + 85 - t.pos.y) / s);
+        wunsch = eben < 700 ? zuZiel : v(d.x, Math.min(1.6, steigung), d.z);
       } else if (t.art === 'drohne') {
         const d = einheit(v(zuZiel.x, 0, zuZiel.z));
         const boden = Math.max(0, hoehe(t.pos.x + d.x * 500, t.pos.z + d.z * 500));
@@ -166,6 +167,7 @@ export class Simulation {
       t.neigung += (klemme((dw / dt) * 5.5, -1.25, 1.25) - t.neigung) * Math.min(1, dt * 3);
     }
     t.pos = plus(t.pos, t.vel, dt);
+    if (t.art === 'marsch' && Math.hypot(t.ziel.x - t.pos.x, t.ziel.z - t.pos.z) > 700) t.pos.y = Math.max(t.pos.y, hoehe(t.pos.x, t.pos.z) + 30);   // schmale Grate
     if (t.art === 'zivil') { if (Math.abs(t.pos.x) > KANTE - 1000) t.lebt = false; return; }
     if (t.alter > 1 && t.pos.y <= Math.max(0, hoehe(t.pos.x, t.pos.z)) + 3) {
       t.lebt = false;

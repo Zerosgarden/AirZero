@@ -33,3 +33,9 @@ test('Keine kaputten Zahlen in 10 Minuten', () => {
   const sim = new Simulation({ seed: 9 });
   lauf(sim, 600, s => { for (const o of [...s.ziele, ...s.abfang, ...s.spuren]) assert.ok(Number.isFinite(o.pos.x + o.pos.y + o.pos.z + o.vel.x + o.vel.y + o.vel.z)); });
 });
+test('Marschflugkörper fliegen über Berge statt dagegen', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const sim = new Simulation({ seed: seed * 77 }); sim.pause = 1e9; sim.automatik = false; sim.angriff('marsch', 3);
+    for (const e of lauf(sim, 170)) if (e.typ === 'einschlag') assert.ok(Math.hypot(e.pos.x, e.pos.z) < 3200, `Aufprall ${Math.hypot(e.pos.x, e.pos.z).toFixed(0)} m vor der Stadt, Startwert ${seed}`);
+  }
+});
