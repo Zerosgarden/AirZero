@@ -111,7 +111,8 @@ export class Ansicht {
     }
     for (const a of sim.abfang) {
       const m = this._flugkoerper(a, 'abfang', rest), h = m.p.clone().addScaledVector(m.d, -0.56 * m.gross);
-      if (a.brennt) { const f = zf(0.85, 1.15); L.setze(h, 6 * f, 3.4 * f, 1.5 * f, 0.85 * m.gross * f, 5); this._spur(m, h, 0.2, (p, d) => { R.setze(z, p, kugel(0.3).addScaledVector(d, -1.2), zf(12, 19), [0.13, zf(0.6, 1.05), 1.4, 0.004], [1.12, 1.1, 1.08, 0.42]); if (Math.random() < 0.5) F.setze(z, p, d.clone().multiplyScalar(-2), 0.18, [0.3, 0.1, 1, 0], [3.4, 1.5, 0.45, 1]); }); }
+      if (a.brennt) { const f = zf(0.85, 1.15), n = Math.min(1, 0.22 + m.weit / 22); L.setze(h, 6 * f * n, 3.4 * f * n, 1.5 * f * n, 0.85 * m.gross * f * Math.sqrt(n), 5);   // nah dran weniger Glanz, sonst sieht man die Rakete nicht
+        this._spur(m, h, 0.2, (p, d) => { R.setze(z, p, kugel(0.3).addScaledVector(d, -1.2), zf(12, 19), [0.13, zf(0.6, 1.05), 1.4, 0.004], [1.12, 1.1, 1.08, 0.42]); if (Math.random() < 0.5 * n) F.setze(z, p, d.clone().multiplyScalar(-2), 0.18, [0.3 * Math.sqrt(n), 0.1, 1, 0], [3.4 * n, 1.5 * n, 0.45 * n, 1]); }); }
       else { L.setze(h, 0.9, 0.5, 0.3, 0.12 * m.gross, 2); this._spur(m, h, a.wende ? 0.34 : 0.65, p => R.setze(z, p, V(), a.wende ? 12 : 7, a.wende ? [0.09, 0.5, 1, 0] : [0.05, 0.3, 1, 0], [1.1, 1.1, 1.15, a.wende ? 0.36 : 0.2])); }   // in der Kurve kondensiert die Luft: dickere Spur
     }
     for (const [id, m] of this.modelle) if (m.da !== this.bildNr) { this.szene.remove(m.o); this.modelle.delete(id); }

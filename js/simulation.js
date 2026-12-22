@@ -17,7 +17,7 @@ export const ARTEN = {
 };
 
 // Erfundene Flugleistung der Abfangrakete
-const AR = { schub: 6, beschl: 215, kippen: 0.9, bremse: 6.4e-5, zuender: 17, quer: 350, leben: 46, minTempo: 330, zweitDauer: 2.6, zweitBeschl: 175, wendeTempo: 235, wendeLeben: 72 };
+const AR = { schub: 6, beschl: 215, kippen: 0.9, bremse: 6.4e-5, zuender: 17, quer: 350, leben: 46, minTempo: 330, zweitDauer: 3.2, zweitBeschl: 215, wendeTempo: 235, wendeLeben: 72 };
 
 const v = (x = 0, y = 0, z = 0) => ({ x, y, z });
 const plus = (a, b, s = 1) => v(a.x + b.x * s, a.y + b.y * s, a.z + b.z * s);
@@ -58,7 +58,7 @@ export class Simulation {
 
   neustart() {
     this._s = this.seed >>> 0; this._id = 1;
-    this.zeit = 0; this.welle = 0; this.pause = 2; this.vorbei = false;
+    this.zeit = 0; this.welle = 0; this.pause = 2; this.vorbei = false; this._denken = 0; this._lief = false;
     this.automatik = true;
     this.ziele = []; this.spuren = []; this.abfang = []; this.koeder = [];
     this.plan = []; this.ereignisse = [];
@@ -140,6 +140,9 @@ export class Simulation {
             this.melde('koeder', { pos: { ...t.pos }, vel: { ...t.vel } });
             for (const a of this.abfang) if (a.zielId === t.id && !a.getaeuscht && abstand(a.pos, t.pos) < 3800 && this.z() < 0.045) a.getaeuscht = this.koeder.at(-1).id;
           }
+          // Letzte Sekunde: hart wegreißen, abwechselnd nach oben und unten
+          if (jaeger.knapp && jaeger.phase === 'endanflug' && jaeger.restzeit < 1.15) { t.bruch = 0.5; t.bruchHoch ??= this.z() < 0.5 ? -1 : 1; }
+          if (t.bruch > 0) { t.bruch -= dt; wunsch = plus(wunsch, v(0, 1.6 * t.bruchHoch, 0)); } else t.bruchHoch = undefined;
         } else if (t.phase === 'anflug') {
           wunsch = v(zuZiel.x, (5200 - t.pos.y) * 0.4, zuZiel.z);
           if (eben < 9500) {
@@ -160,7 +163,7 @@ export class Simulation {
         wunsch = eben < 1300 ? zuZiel : v(d.x + Math.sin(t.alter * 0.35 + t.id) * 0.18, klemme((boden + 420 - t.pos.y) * 0.004, -0.4, 0.5), d.z);
       } else wunsch = zuZiel;                            // Gleitbombe
       const vorher = Math.atan2(t.vel.x, -t.vel.z);
-      t.vel = drehe(t.vel, wunsch, (A.wende / A.tempo) * dt);
+      t.vel = drehe(t.vel, wunsch, ((t.bruch > 0 ? 90 : A.wende) / A.tempo) * dt);   // 90 m/s² = 9 g, mehr hält kein Pilot aus
       const tempo = laenge(t.vel), f = 1 + klemme((A.tempo - tempo) / tempo, -0.2, 0.2) * dt;
       t.vel = v(t.vel.x * f, t.vel.y * f, t.vel.z * f);
       let dw = Math.atan2(t.vel.x, -t.vel.z) - vorher; if (dw > Math.PI) dw -= 2 * Math.PI; if (dw < -Math.PI) dw += 2 * Math.PI;
@@ -302,7 +305,7 @@ export class Simulation {
     if (!best) return false;
     best.w.rohre[best.rohr] = 15; best.w.sperre = 0.7;
     const id = this._id++, pos = plus(best.w.pos, v((best.rohr % 4 - 1.5) * 9, 0, (best.rohr >> 2) * 12 - 6));
-    this.abfang.push({ id, zielId: s.zielId, spurId: s.id, pos, vel: v(0, 32, 0), alter: 0, phase: 'start', brennt: true, treffpunkt: best.t.pos, restzeit: best.t.in, naechste: Infinity, wende: false, wenden: 0, zweit: AR.zweitDauer, getaeuscht: 0, fehler: v(this.gauss(), this.gauss(), this.gauss()) });
+    this.abfang.push({ id, zielId: s.zielId, spurId: s.id, pos, vel: v(0, 32, 0), alter: 0, phase: 'start', brennt: true, treffpunkt: best.t.pos, restzeit: best.t.in, naechste: Infinity, wende: false, wenden: 0, zweit: AR.zweitDauer, getaeuscht: 0, knapp: this.z() < 0.24, fehler: v(this.gauss(), this.gauss(), this.gauss()) });
     s.beschossen++; s.stufe = 'beschossen'; this.zahlen.gestartet++;
     this.melde('start', { id, pos: { ...pos }, werfer: best.w.id, klasse: s.klasse });
     return true;
@@ -322,8 +325,8 @@ export class Simulation {
     const griff = AR.quer * klemme((tempo / 720) ** 2, 0.3, 1) * klemme(dichte * 1.7, 0.45, 1);
     const alt = einheit(a.vel); a.vel = drehe(a.vel, wunsch, (a.alter < 2.6 ? 1.5 : griff / tempo) * dt);
     const r = einheit(a.vel), dreh = Math.acos(klemme(punkt(alt, r), -1, 1)) / dt;
-    // Zweite Zündung: ein kleiner Treibstoffrest, einmalig, erst wenn die Nase wieder zum Ziel zeigt
-    let schub = brennt ? AR.beschl : 0; if (a.wende && !brennt && a.zweit > 0 && punkt(r, einheit(wunsch)) > 0.5) { a.zweit -= dt; schub = AR.zweitBeschl; }
+    // Zweite Zündung: ein kleiner Treibstoffrest, einmalig, erst wenn die Nase wieder zum Ziel zeigt (früher würde nur die Kurve weiter)
+    let schub = brennt ? AR.beschl : 0; if (a.wende && !brennt && a.zweit > 0 && punkt(r, einheit(wunsch)) > 0.97) { a.zweit -= dt; schub = AR.zweitBeschl; }
     a.brennt = schub > 0;
     const kurve = a.alter < 2.6 ? 0 : dreh * tempo * 0.11;            // enge Kurven kosten Tempo
     const dv = schub - AR.bremse * dichte * tempo * tempo * (brennt ? 0.3 : 1) - G * r.y - kurve;
@@ -345,7 +348,7 @@ export class Simulation {
   // Vorbeigeflogen: umdrehen, wenn es physikalisch reicht, sonst Selbstzerstörung
   _vorbei(a, t, koeder) {
     a.getaeuscht = 0; const sek = t && a.wenden < 3 ? this.schafftEs(a, t) : 0;
-    if (sek) { a.wende = true; a.wenden++; a.phase = 'wende'; a.naechste = Infinity; a.fehler = v(this.gauss(), this.gauss(), this.gauss()); this.zahlen.wenden++; this.melde('vorbei', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, koeder, sek }); return; }
+    if (sek) { a.wende = true; a.wenden++; a.phase = 'wende'; a.knapp = this.z() < 0.12; a.naechste = Infinity; a.fehler = v(this.gauss(), this.gauss(), this.gauss()); this.zahlen.wenden++; this.melde('vorbei', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, koeder, sek }); return; }
     a.aus = 'verfehlt'; this.melde('verfehlt', { id: a.id, zielId: a.zielId, pos: { ...a.pos }, koeder, tempo: laenge(a.vel) });
   }
 
@@ -368,7 +371,9 @@ export class Simulation {
       // aber nur nach vorne. Beim Umdrehen muss wieder das Radar helfen.
       const vorn = punkt(einheit(a.vel), einheit(minus(wahr.pos, a.pos))) > 0.25, nah = vorn && abstand(wahr.pos, a.pos) < 4200;
       a.phase = nah ? 'endanflug' : a.wende ? 'wende' : 'flug';
-      this._lenke(a, nah || !spur ? { pos: wahr.pos, vel: wahr.vel, klasse: t ? t.art : 'jet' } : spur, dt, nah);
+      // Bei einem knappen Ausweichen reagiert die Rakete zu spät und fliegt die letzte knappe Sekunde geradeaus
+      const zuSpaet = nah && a.knapp && t && t.art === 'jet' && !koeder && abstand(t.pos, a.pos) / Math.max(1, laenge(minus(a.vel, t.vel))) < 0.95;
+      if (zuSpaet) { a.brennt = false; a.restzeit = Math.min(a.restzeit, 0.9); a.vel = plus(a.vel, einheit(a.vel), -AR.bremse * luft(a.pos.y) * tempo * tempo * dt); } else this._lenke(a, nah || !spur ? { pos: wahr.pos, vel: wahr.vel, klasse: t ? t.art : 'jet' } : spur, dt, nah);
     }
     const altPos = a.pos; a.pos = plus(a.pos, a.vel, dt);
     // Kleinster Abstand innerhalb dieses Zeitschritts (beide bewegen sich sehr schnell)

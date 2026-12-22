@@ -61,7 +61,7 @@ export class Anzeige {
       const g = t.klasse === 'drohne' ? 8 : an || vorn.has(t.id) ? 15 : 12, l = g * 0.45; c.strokeStyle = `rgba(${farbe},${an ? 1 : 0.88})`; c.lineWidth = an ? 2.2 : 1.5; c.beginPath();
       for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(p.x + u * g, p.y + v * (g - l)); c.lineTo(p.x + u * g, p.y + v * g); c.lineTo(p.x + u * (g - l), p.y + v * g); } c.stroke();
       const frei = innerWidth <= 760 || p.x < innerWidth - 460 || p.y > 128 + Math.min(7, s.spuren.length) * 58;   // rechts steht schon die Liste
-      if ((an || vorn.has(t.id) || t.freund) && !kino && frei) {
+      if ((an || vorn.has(t.id) || t.freund) && !kino && frei && !this.ohneText) {
         const links = p.x > innerWidth - 175, x = p.x + (links ? -g - 9 : g + 9); let y = p.y; c.textAlign = links ? 'right' : 'left'; while (belegt.some(b => Math.abs(b.x - x) < 150 && Math.abs(b.y - y) < 33)) y += 34; belegt.push({ x, y });
         c.shadowBlur = 7; c.font = '550 13.5px -apple-system, sans-serif'; c.fillStyle = `rgb(${HELL})`; c.fillText(NAME[t.klasse], x, y - 8); c.font = '12.5px -apple-system, sans-serif'; c.fillStyle = `rgba(${HELL},.75)`;
         c.fillText(`${km(weit(t.pos))}, ${Math.round(Math.hypot(t.vel.x, t.vel.y, t.vel.z) * 3.6 / 10) * 10} km/h`, x, y + 8); c.shadowBlur = 0;
